@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ردیابی حرفه‌ای موقعیت</title>
+
+<!-- CSS نقشه Leaflet -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+<style>
+body {
+  font-family: Tahoma, sans-serif;
+  background: #0f172a;
+  color: #e5e7eb;
+  text-align: center;
+  padding: 20px;
+}
+button {
+  background: #22c55e;
+  border: none;
+  padding: 14px 28px;
+  border-radius: 10px;
+  font-size: 18px;
+  cursor: pointer;
+  margin-top: 15px;
+  margin-right: 10px;
+}
+#msg {
+  margin-top: 10px;
+  font-size: 16px;
+}
+#map {
+  height: 500px;
+  width: 100%;
+  margin-top: 20px;
+  border-radius: 10px;
+  border: 2px solid #22c55e;
+}
+</style>
+</head>
+<body>
+
+<h2>📍 ردیابی موقعیت و مسیر حرفه‌ای</h2>
+<p>روی دکمه بزن و اجازه بده موقعیتت روی نقشه نمایش داده شود و در شیت ذخیره شود.</p>
+
+<button onclick="startTracking()">شروع ردیابی</button>
+<button onclick="clearMap()">پاک کردن مسیر</button>
+<p id="msg"></p>
+
+<div id="map"></div>
+
+<!-- JS Leaflet -->
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbz55d19Fd2xsoXIQgobh4N7miu2bXzcm2CnfhDJ6RvX-B_b0RC15z5BFOkPsL5L_Fou/exec";
+
+let map = L.map('map').setView([35.7, 51.4], 5); // مرکز ایران پیش‌فرض
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+
+let markers = [];
+let path = L.polyline([], {color: 'red'}).addTo(map);
+let watchID = null;
+
+function startTracking() {
+    if (!navigator.geolocation) {
+        document.getElementById("msg").innerText = "❌ GPS پشتیبانی نمی‌شود";
+        return;
+    }
+
+    if (watchID !== null) {
+        document.getElementById("msg").innerText = "✅ ردیابی در حال حاضر فعال است";
+        return;
+    }
+
+    document.getElementById("msg").innerText = "⏳ در حال گرفتن موقعیت…";
+
+    watchID = navigator.geolocation.watchPosition(
+        (pos) => {
+            const lat = pos.coords.latitude;
+            const lon = pos.coords.longitude;
+            const acc = pos.coords.accuracy;
+
+            // ارسال به Google Sheet
+            fetch(API_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ lat, lon, acc })
+            }).catch(()=>{});
+
+            // اضافه کردن Marker جدید
+            const marker = L.marker([lat, lon]).addTo(map);
+            markers.push(marker);
+
+            // اضافه کردن مسیر
+            path.addLatLng([lat, lon]);
+
+            // زوم به آخرین موقعیت
+            map.setView([lat, lon], 15);
+
+            document.getElementById("msg").innerText = `✅ موقعیت ثبت شد (Lat: ${lat.toFixed(5)}, Lon: ${lon.toFixed(5)}, Accuracy: ${acc.toFixed(2)}m)`;
+        },
+        (err) => {
+            document.getElementById("msg").innerText = "❌ اجازه داده نشد یا خطا رخ داد!";
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+    );
+}
+
+function clearMap() {
+    markers.forEach(m => map.removeLayer(m));
+    markers = [];
+    path.setLatLngs([]);
+    document.getElementById("msg").innerText = "🗑 مسیر و Markerها پاک شدند";
+}
+</script>
+
+</body>
+</html>
